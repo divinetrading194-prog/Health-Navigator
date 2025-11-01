@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Health Navigator AI</title>
+    <!-- Load Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter font - the preferred Google font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <style>
+        /* Define the custom colors */
+        :root {
+            --color-primary: #00A389; /* Green (Success/Primary) */
+            --color-warning: #D93025; /* Red (Warning/Emergency) */
+        }
+        /* Apply Inter font globally and enable natural scrolling */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f6;
+            min-height: 100vh; /* Ensure body covers full viewport */
+        }
+
+        /* Subtle Flash Animation for Emergency Highlight */
+        @keyframes subtle-flash {
+            0%, 100% { background-color: rgba(217, 48, 37, 0.1); border-color: var(--color-warning); }
+            50% { background-color: rgba(217, 48, 37, 0.3); border-color: #ffb7b4; }
+        }
+        .emergency-highlight {
+            animation: subtle-flash 2s infinite ease-in-out;
+        }
+
+        /* Scrollbar styling for a cleaner look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="p-4">
+
+    <!-- Main Application Container (Centered and scrollable within body) -->
+    <div id="app-container" class="w-full max-w-4xl bg-white shadow-2xl rounded-xl p-6 md:p-10 mx-auto my-8">
+
+        <!-- Header -->
+        <header class="text-center mb-8 border-b pb-4">
+            <h1 class="text-4xl font-extrabold" style="color: var(--color-primary);">
+                Health Navigator AI
+            </h1>
+            <p class="text-gray-500 mt-2">Structured Medical Information and Assessment Tool</p>
+        </header>
+
+        <!-- Initial Interaction: 1. Primary Problem Input -->
+        <div id="initial-problem-prompt" class="mb-8 p-6 bg-gray-50 rounded-lg border border-gray-200">
+            <h2 class="text-xl font-bold mb-3 text-gray-700">1. Describe the Primary Health Concern</h2>
+            <p class="text-gray-600 mb-4">In a few sentences, please describe what happened or what symptom you are primarily focused on right now. (e.g., "Sharp chest pain that started an hour ago" or "Mild fever for two days.")</p>
+            <textarea id="initial-problem-description" rows="3" placeholder="I have had a sharp pain in my lower right abdomen for the last hour..." class="w-full border-gray-300 rounded-md shadow-sm p-3 focus:ring-green-500 focus:border-green-500 mb-4"></textarea>
+            <div id="problem-error" class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 hidden" role="alert">
+                <p><strong>Required:</strong> Please describe your primary concern before continuing.</p>
+            </div>
+            <div class="text-center">
+                <button id="continue-to-details-btn"
+                    class="px-8 py-3 text-lg font-semibold text-white rounded-full transition duration-300 transform hover:scale-105 shadow-lg"
+                    style="background-color: var(--color-primary); hover:bg-green-700;"
+                    onclick="handleInitialProblem()">
+                    Continue to Symptom Details (Step 2)
+                </button>
+            </div>
+        </div>
+        
+        <!-- Result Display Area (Initially Hidden) -->
+        <div id="results-container" class="hidden mt-8">
+            <!-- Content will be injected here by JavaScript -->
+        </div>
+
+        <!-- Message/Loading Container -->
+        <div id="message-container" class="mt-4 p-4 text-center text-sm font-medium rounded-lg hidden"></div>
+
+    </div>
+
+    <!-- 
+    ========================================================
+    MODAL 1: DATA COLLECTION (Step 2 Input) 
+    ========================================================
+    -->
+    <div id="data-collection-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center hidden p-4" onclick="if(event.target.id === 'data-collection-modal') hideModal('data-collection-modal')">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg transform transition-all scale-100 max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+            <h2 class="text-2xl font-bold mb-6 text-gray-700 border-b pb-3">2. Detailed Symptom Metrics</h2>
+            
+            <div id="data-collection-error" class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 hidden" role="alert">
+                <p><strong>Validation Error:</strong> Main Symptom Location, Severity (1-10), and Duration are mandatory fields.</p>
+            </div>
+
+            <form id="data-collection-form" onsubmit="event.preventDefault(); handleInitialSubmission()">
+                <!-- Mandatory Fields -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Main Symptom Location *</label>
+                        <select id="location" class="w-full border-gray-300 rounded-md shadow-sm p-2 focus:ring-green-500 focus:border-green-500">
+                            <option value="">Select...</option>
+                            <option value="Head/Face">Head/Face</option>
+                            <option value="Chest/Respiratory">Chest/Respiratory</option>
+                            <option value="Abdomen/Digestive">Abdomen/Digestive</option>
+                            <option value="Musculoskeletal/Joints">Musculoskeletal/Joints</option>
+                            <option value="Skin/Integumentary">Skin/Integumentary</option>
+                            <option value="General/Systemic">General/Systemic (e.g., Fatigue, Fever)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Severity (1-10) *</label>
+                        <select id="severity" class="w-full border-gray-300 rounded-md shadow-sm p-2 focus:ring-green-500 focus:border-green-500">
+                            <option value="">Select...</option>
+                            <script>
+                                // This script runs during the initial parse, dynamically creating the options
+                                for(let i = 1; i <= 10; i++) {
+                                    document.write(`<option value="${i}">${i} - ${i <= 3 ? 'Mild' : i <= 7 ? 'Moderate' : 'Severe'}</option>`);
+                                }
+                            </script>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Duration *</label>
+                        <select id="duration" class="w-full border-gray-300 rounded-md shadow-sm p-2 focus:ring-green-500 focus:border-green-500">
+                            <option value="">Select...</option>
+                            <option value="Less than 24 hours">Less than 24 hours</option>
+                            <option value="1 to 3 days">1 to 3 days</option>
+                            <option value="1 week to 1 month">1 week to 1 month</option>
+                            <option value="More than 1 month">More than 1 month (Chronic)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Optional Fields -->
+                <div class="mb-6">
+                    <label class="block text-lg font-medium text-gray-700 mb-3">Associated Symptoms (Optional)</label>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                        <label class="flex items-center space-x-2"><input type="checkbox" name="associated_symptoms" value="Fever/Chills" class="rounded text-green-600 focus:ring-green-500"> <span>Fever/Chills</span></label>
+                        <label class="flex items-center space-x-2"><input type="checkbox" name="associated_symptoms" value="Nausea/Vomiting" class="rounded text-green-600 focus:ring-green-500"> <span>Nausea/Vomiting</span></label>
+                        <label class="flex items-center space-x-2"><input type="checkbox" name="associated_symptoms" value="Trouble Breathing" class="rounded text-green-600 focus:ring-green-500"> <span>Trouble Breathing</span></label>
+                        <label class="flex items-center space-x-2"><input type="checkbox" name="associated_symptoms" value="Dizziness/Fainting" class="rounded text-green-600 focus:ring-green-500"> <span>Dizziness/Fainting</span></label>
+                        <label class="flex items-center space-x-2"><input type="checkbox" name="associated_symptoms" value="Pain radiating to jaw/arm" class="rounded text-green-600 focus:ring-green-500"> <span>Radiating Pain</span></label>
+                        <label class="flex items-center space-x-2"><input type="checkbox" name="associated_symptoms" value="Other/Unlisted" class="rounded text-green-600 focus:ring-green-500"> <span>Other/Unlisted</span></label>
+                    </div>
+                </div>
+                
+                <div class="mb-6">
+                    <label for="context" class="block text-sm font-medium text-gray-700 mb-1">Detailed History/Triggers (Optional)</label>
+                    <textarea id="context" rows="3" placeholder="E.g., 'Started after a fall yesterday' or 'Worsens when I eat bread.'" class="w-full border-gray-300 rounded-md shadow-sm p-3 focus:ring-green-500 focus:border-green-500"></textarea>
+                </div>
+
+                <div class="flex justify-end space-x-4">
+                    <button type="button" onclick="hideModal('data-collection-modal')" class="px-5 py-2 border rounded-full text-gray-600 hover:bg-gray-100 transition duration-150">Cancel</button>
+                    <button type="submit" id="submit-initial-btn"
+                        class="px-8 py-2 text-white font-semibold rounded-full transition duration-150 shadow-md"
+                        style="background-color: var(--color-primary); hover:bg-green-700;">
+                        Analyze Symptoms
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- 
+    ========================================================
+    MODAL 2: FEEDBACK (Re-run Mechanism) 
+    ========================================================
+    -->
+    <div id="feedback-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center hidden p-4" onclick="if(event.target.id === 'feedback-modal') hideModal('feedback-modal')">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg transform transition-all scale-100 max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+            <h2 class="text-2xl font-bold mb-4 text-gray-700 border-b pb-3">Re-run: Provide Feedback</h2>
+            <p class="text-sm text-gray-600 mb-6">Help the AI refine the assessment by telling us what was inaccurate or missed in the previous result.</p>
+            
+            <form id="feedback-form" onsubmit="event.preventDefault(); handleFeedbackSubmission()">
+                <div class="mb-6">
+                    <label for="feedback-text" class="block text-sm font-medium text-gray-700 mb-1">User Feedback</label>
+                    <textarea id="feedback-text" rows="4" required placeholder="E.g., 'The assessment missed that I have a history of asthma' or 'The severity was higher than the AI suggested.'" class="w-full border-gray-300 rounded-md shadow-sm p-3 focus:ring-green-500 focus:border-green-500"></textarea>
+                </div>
+                
+                <div class="flex justify-end space-x-4">
+                    <button type="button" onclick="hideModal('feedback-modal')" class="px-5 py-2 border rounded-full text-gray-600 hover:bg-gray-100 transition duration-150">Cancel</button>
+                    <button type="submit" id="submit-feedback-btn"
+                        class="px-8 py-2 text-white font-semibold rounded-full transition duration-150 shadow-md"
+                        style="background-color: var(--color-primary); hover:bg-green-700;">
+                        Re-run Assessment
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <script>
+        // --- API & Config Setup ---
+        const apiKey = "AIzaSyBhShfonPUmPeZ-kpQRBCDE6kKB9uM2zMo"; // Provided API Key
+        const model = "gemini-2.5-flash-preview-09-2025";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        
+        let initialProblemDescription = null; // Stores the first input (Primary Concern)
+        let currentPatientData = null; // Stores validated complete input data
+        
+        // --- Helper Functions ---
+
+        /** Shows a modal by making it visible and disabling main scrolling. */
+        function showModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+
+        /** Hides a modal and re-enables main scrolling. */
+        function hideModal(id) {
+            document.getElementById(id).classList.add('hidden');
+            document.body.style.overflow = 'auto';
+        }
+        
+        /** Displays status and error messages in the dedicated container. */
+        function displayMessage(message, isError = false) {
+            const container = document.getElementById('message-container');
+            container.innerHTML = message;
+            
+            // Remove all relevant classes first, including 'hidden'
+            container.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700');
+            
+            // Add classes as separate arguments to avoid the InvalidCharacterError
+            container.classList.add('p-4', 'font-medium'); // Ensure padding and font style
+            
+            if (isError) {
+                container.classList.add('bg-red-100', 'text-red-700', 'border', 'border-red-400');
+            } else {
+                container.classList.add('bg-green-100', 'text-green-700');
+            }
+        }
+
+        /** Hides the message container. */
+        function hideMessage() {
+            document.getElementById('message-container').classList.add('hidden');
+        }
+
+        /** Sets the loading state for a button. */
+        function setButtonLoading(id, isLoading, originalText = 'Submit') {
+            const button = document.getElementById(id);
+            if (!button) return;
+            button.disabled = isLoading;
+            button.innerHTML = isLoading ? '<div class="animate-spin rounded-full h-5 w-5 border-b-2 border-white mx-auto"></div>' : originalText;
+        }
+
+        /** Exponential backoff fetch wrapper for API calls */
+        async function exponentialBackoffFetch(url, options, retries = 5, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status === 429 && i < retries - 1) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2; // Exponential delay
+                        continue;
+                    }
+                    if (!response.ok) {
+                        const errorBody = await response.text();
+                        throw new Error(`API returned status ${response.status}: ${errorBody}`);
+                    }
+                    return response;
+                } catch (error) {
+                    if (i === retries - 1) {
+                        throw error;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+        
+        // --- Core Modal Logic ---
+
+        /** Handles the first step (Primary Problem description) */
+        function handleInitialProblem() {
+            const problemTextarea = document.getElementById('initial-problem-description');
+            const errorDiv = document.getElementById('problem-error');
+            
+            const problem = problemTextarea.value.trim();
+
+            if (!problem) {
+                errorDiv.classList.remove('hidden');
+                return;
+            }
+
+            // Store the initial problem and proceed to step 2 (Data Collection Modal)
+            initialProblemDescription = problem;
+            errorDiv.classList.add('hidden');
+            showModal('data-collection-modal');
+        }
+
+
+        /** Handles the second step (Detailed Symptom Metrics submission) and starts API call. */
+        function handleInitialSubmission(feedback = null) {
+            const location = document.getElementById('location').value;
+            const severity = document.getElementById('severity').value;
+            const duration = document.getElementById('duration').value;
+            const context = document.getElementById('context').value;
+            const associatedSymptoms = Array.from(document.querySelectorAll('input[name="associated_symptoms"]:checked'))
+                                            .map(cb => cb.value)
+                                            .join(', ');
+
+            // Validation Check for Step 2 Mandatory Fields
+            if (!location || !severity || !duration) {
+                document.getElementById('data-collection-error').classList.remove('hidden');
+                return;
+            }
+
+            // Hide the error message and current modal
+            document.getElementById('data-collection-error').classList.add('hidden');
+            hideModal(feedback ? 'feedback-modal' : 'data-collection-modal');
+
+            // Construct the complete patient data object
+            currentPatientData = {
+                primaryProblem: initialProblemDescription, // Includes the data from Step 1
+                location,
+                severity,
+                duration,
+                associatedSymptoms,
+                context,
+                feedback: feedback, // Will be null on initial run or contain user feedback on re-run
+            };
+
+            // Run the assessment
+            runAssessment(currentPatientData);
+        }
+
+        /** Triggers the re-run process by showing the feedback modal. */
+        function showFeedbackModal() {
+            // Reset the feedback text area
+            document.getElementById('feedback-text').value = '';
+            showModal('feedback-modal');
+        }
+
+        /** Handles the feedback form submission and calls handleInitialSubmission with feedback. */
+        function handleFeedbackSubmission() {
+            const feedbackText = document.getElementById('feedback-text').value;
+            if (!feedbackText.trim()) return;
+            
+            // Re-run the assessment, passing the new feedback along with all original data
+            handleInitialSubmission(feedbackText.trim());
+        }
+
+
+        // --- Plain Text Parsing Logic ---
+        
+        // Define the unique keys the AI must output
+        const OUTPUT_KEYS = [
+            "EMERGENCY_STATUS", // Must be TRUE or FALSE
+            "EMERGENCY_ADVICE",
+            "AI_ASSESSMENT",
+            "NEXT_STEPS",
+            "MEDICATION_RECOMMENDATIONS",
+            "DISCLAIMER"
+        ];
+        
+        /** Parses the structured text response into an object for easier rendering. */
+        function parseStructuredText(text) {
+            const parsedResult = {};
+            
+            // Normalize the text for splitting
+            let remainingText = text.trim();
+
+            for (let i = 0; i < OUTPUT_KEYS.length; i++) {
+                const key = OUTPUT_KEYS[i];
+                const keyPattern = `**${key}:**`;
+                let content = '';
+
+                // Find the start of the key
+                const startIndex = remainingText.indexOf(keyPattern);
+                
+                if (startIndex !== -1) {
+                    // Start content after the key pattern
+                    const contentStart = startIndex + keyPattern.length;
+                    
+                    // Find the next key pattern to determine the end of the current content
+                    let nextIndex = -1;
+                    if (i < OUTPUT_KEYS.length - 1) {
+                        const nextKeyPattern = `**${OUTPUT_KEYS[i + 1]}:**`;
+                        nextIndex = remainingText.indexOf(nextKeyPattern, contentStart);
+                    }
+                    
+                    if (nextIndex !== -1) {
+                        // Content runs from current key's start to next key's start
+                        content = remainingText.substring(contentStart, nextIndex).trim();
+                        // Update remainingText to start from the next key for the next iteration
+                        remainingText = remainingText.substring(nextIndex).trim();
+                    } else {
+                        // This is the last key, so content runs to the end
+                        content = remainingText.substring(contentStart).trim();
+                        // Clear remaining text
+                        remainingText = '';
+                    }
+                }
+                
+                // Store the parsed content
+                parsedResult[key.toLowerCase()] = content;
+            }
+
+            // Manually process the boolean status
+            parsedResult.isEmergency = parsedResult.emergency_status.toUpperCase() === 'TRUE';
+
+            // Clean up content, especially for the disclaimer which is always the last field
+            parsedResult.disclaimer = parsedResult.disclaimer.replace(/\s+/g, ' ').trim();
+            
+            return parsedResult;
+        }
+
+        // --- Gemini API Interaction ---
+
+        /** Generates the full prompt for the Gemini model. */
+        function createPrompt(data) {
+            let prompt = `Analyze the following patient data. Provide a detailed health assessment and next steps based on these symptoms.`;
+            
+            // Patient Data
+            prompt += `\n\n--- Patient Data ---\n`;
+            prompt += `Primary Concern: ${data.primaryProblem}\n`; // NEW FIELD
+            prompt += `Main Symptom Location: ${data.location}\n`;
+            prompt += `Severity (1-10): ${data.severity}\n`;
+            prompt += `Duration: ${data.duration}\n`;
+            if (data.associatedSymptoms) {
+                prompt += `Associated Symptoms: ${data.associatedSymptoms}\n`;
+            }
+            if (data.context) {
+                prompt += `Detailed History/Triggers: ${data.context}\n`;
+            }
+
+            // Feedback (only included on re-run)
+            if (data.feedback) {
+                prompt += `\n--- User Refinement/Feedback ---\n`;
+                prompt += `The user has provided this feedback on the previous assessment: "${data.feedback}". Please incorporate this knowledge to provide a more accurate and comprehensive assessment.\n`;
+            }
+            
+            prompt += `\n--- Output Format Task ---\nGenerate your entire response as a single text block using the exact, unique, bolded headers provided below. Include line breaks where appropriate for readability.
+1. **EMERGENCY_STATUS:** [Must be TRUE if immediate life-threatening danger is suspected, otherwise FALSE]
+2. **EMERGENCY_ADVICE:** [Immediate action instructions if status is TRUE, otherwise write 'N/A']
+3. **AI_ASSESSMENT:** [Detailed analysis of symptoms and most likely non-emergency cause(s).]
+4. **NEXT_STEPS:** [Concrete, non-emergency actions the user should take (e.g., monitor symptoms, schedule a non-urgent doctor visit).]
+5. **MEDICATION_RECOMMENDATIONS:** [List only recommended Over-The-Counter (OTC) medications with dosage and reason, or write 'None recommended at this time.']
+6. **DISCLAIMER:** [Standard medical liability disclaimer.]`;
+            
+            return prompt;
+        }
+
+        /** Main function to orchestrate the API call and result rendering. */
+        async function runAssessment(data) {
+            const submitButtonId = data.feedback ? 'submit-feedback-btn' : 'submit-initial-btn';
+            
+            setButtonLoading(submitButtonId, true, data.feedback ? 'Re-run Assessment' : 'Analyze Symptoms');
+            
+            // Branding change: Updated loading message
+            displayMessage('Analyzing symptoms with Health Navigator AI. This may take a moment...', false);
+            
+            // Hide the initial problem prompt and show results container
+            document.getElementById('initial-problem-prompt').classList.add('hidden');
+            document.getElementById('results-container').classList.add('hidden'); // Hide old results
+
+            const systemPrompt = `You are a highly cautious and professional AI Health Guide, providing structured text analysis. You MUST strictly follow the provided output format, starting every section with the bolded header (e.g., **EMERGENCY_STATUS:**) and providing complete content for each field. Only recommend Over-The-Counter (OTC) medications.`;
+            
+            const userQuery = createPrompt(data);
+            
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }], // Enable Google Search Grounding
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                // JSON structure removed here, as requested
+            };
+
+            try {
+                const response = await exponentialBackoffFetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                
+                let textContent = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                if (!textContent || !textContent.includes('**EMERGENCY_STATUS:**')) {
+                    throw new Error("AI response was missing or did not follow the required structured text format.");
+                }
+
+                // Parse the plain text response
+                const aiResult = parseStructuredText(textContent);
+                
+                // Final validation check for required structure
+                if (!aiResult.ai_assessment || !aiResult.disclaimer || typeof aiResult.isEmergency === 'undefined') {
+                    throw new Error("Structured text parsing failed to extract critical fields.");
+                }
+                
+                renderResults(aiResult, data);
+                displayMessage('Assessment complete! Review the structured medical form below.', false);
+
+            } catch (error) {
+                console.error("Assessment Failed:", error);
+                
+                // Branding change: Updated error message
+                const errorMessage = `An error occurred during the **Health Navigator AI** assessment. This can be due to network issues or the AI returning an invalid response. You can try a <button onclick="showFeedbackModal()" class="font-bold underline">Re-run Assessment</button>.`;
+                displayMessage(errorMessage, true);
+                
+                // Show the re-run button for error recovery
+                document.getElementById('results-container').innerHTML = `
+                    <div class="p-8 text-center">
+                        <p class="text-gray-600 mb-4">You can attempt a re-run with additional context to help the AI recover from the error.</p>
+                        <button onclick="showFeedbackModal()"
+                            class="px-6 py-2 text-white font-semibold rounded-full transition duration-150 shadow-md"
+                            style="background-color: var(--color-primary);">Re-run Assessment</button>
+                    </div>
+                `;
+                document.getElementById('results-container').classList.remove('hidden');
+
+            } finally {
+                setButtonLoading(submitButtonId, false, data.feedback ? 'Re-run Assessment' : 'Analyze Symptoms');
+            }
+        }
+        
+        // --- Result Rendering ---
+
+        /** Renders the AI output into the stylized medical form. */
+        function renderResults(result, inputData) {
+            const container = document.getElementById('results-container');
+            
+            const isEmergency = result.isEmergency;
+            const headerColorClass = isEmergency ? 'bg-red-600' : 'bg-green-600';
+            const highlightClass = isEmergency ? 'emergency-highlight' : '';
+            
+            // Parsing and formatting the Medication Recommendations (expecting simple text lines)
+            const medications = result.medication_recommendations.split('\n').filter(line => line.trim() !== '');
+            const medicationListHtml = medications.length > 0 && medications[0].toLowerCase().includes('none') === false
+                ? medications.map(line => `<div class="py-2 border-b last:border-b-0 text-gray-700">${line}</div>`).join('')
+                : '<p class="text-gray-500 italic">None recommended at this time.</p>';
+
+            // Build the patient details HTML
+            const patientDetailsHtml = `
+                <div class="text-gray-700 space-y-2">
+                    <p><span class="font-semibold w-1/3 inline-block">Primary Concern:</span> ${inputData.primaryProblem}</p>
+                    <p><span class="font-semibold w-1/3 inline-block">Location:</span> ${inputData.location}</p>
+                    <p><span class="font-semibold w-1/3 inline-block">Severity (1-10):</span> <span class="${inputData.severity >= 8 ? 'text-red-500 font-bold' : inputData.severity >= 4 ? 'text-yellow-600' : 'text-green-600'}">${inputData.severity}</span></p>
+                    <p><span class="font-semibold w-1/3 inline-block">Duration:</span> ${inputData.duration}</p>
+                    <p><span class="font-semibold w-1/3 inline-block">Assoc. Symptoms:</span> ${inputData.associatedSymptoms || 'None reported'}</p>
+                    <p class="pt-2"><span class="font-semibold block mb-1">Detailed History/Triggers:</span> <span class="italic text-gray-600 block bg-gray-50 p-2 rounded">${inputData.context || 'Not provided'}</span></p>
+                    ${inputData.feedback ? `<p class="pt-2 border-t mt-2"><span class="font-semibold block mb-1 text-blue-700">User Feedback for Re-run:</span> <span class="italic text-blue-600 block bg-blue-50 p-2 rounded">${inputData.feedback}</span></p>` : ''}
+                </div>
+            `;
+            
+            // Construct the final form HTML
+            const formHtml = `
+                <!-- Mandatory Disclaimer Top -->
+                <div class="p-4 rounded-lg text-center font-semibold mb-6 shadow-sm border border-gray-300 bg-yellow-50 text-yellow-800 text-sm">
+                    ⚠️ ${result.disclaimer}
+                </div>
+
+                <div class="border-2 border-gray-300 rounded-lg overflow-hidden shadow-xl mb-8">
+                    <!-- Form Header -->
+                    <div class="text-white p-4 ${headerColorClass} text-center">
+                        <h2 class="text-2xl font-bold">ASSESSMENT REPORT</h2>
+                        <p class="text-sm font-medium opacity-90">${new Date().toLocaleString()}</p>
+                    </div>
+
+                    <!-- 1. Patient Reported Details -->
+                    <div class="p-6 border-b border-gray-200">
+                        <h3 class="text-xl font-bold mb-3 text-gray-800 border-b pb-2">1. Patient Reported Details</h3>
+                        ${patientDetailsHtml}
+                    </div>
+
+                    <!-- 2. AI Assessment & Instant Action -->
+                    <div class="p-6 border-b border-gray-200">
+                        <h3 class="text-xl font-bold mb-4 text-gray-800 border-b pb-2">2. AI Assessment & Instant Action</h3>
+                        
+                        <div class="p-4 rounded-lg mb-4 border-2 ${highlightClass}" style="border-color: var(--color-warning);">
+                            <p class="font-extrabold text-xl mb-2 flex items-center" style="color: var(--color-warning);">
+                                ${isEmergency ? '🚨 IMMEDIATE EMERGENCY ACTION REQUIRED 🚨' : '🟢 Recommended Course of Action'}
+                            </p>
+                            <div class="text-gray-700 whitespace-pre-wrap">${isEmergency ? result.emergency_advice : result.ai_assessment}</div>
+                        </div>
+
+                        <!-- Full Assessment if not an emergency -->
+                        ${!isEmergency ? `
+                            <div class="mt-6">
+                                <p class="font-bold text-lg mb-2 text-gray-800">Detailed AI Assessment (Health Navigator AI):</p>
+                                <div class="text-gray-700 whitespace-pre-wrap">${result.ai_assessment}</div>
+                            </div>
+                        ` : ''}
+                    </div>
+
+                    <!-- 3. OTC Medication Recommendations -->
+                    <div class="p-6 border-b border-gray-200">
+                        <h3 class="text-xl font-bold mb-3 text-gray-800 border-b pb-2">3. OTC Medication Recommendations</h3>
+                        <div class="space-y-3">
+                            ${medicationListHtml}
+                        </div>
+                    </div>
+
+                    <!-- 4. Recommended Next Steps -->
+                    <div class="p-6 bg-gray-50">
+                        <h3 class="text-xl font-bold mb-3 text-gray-800 border-b pb-2">4. Recommended Next Steps</h3>
+                        <div class="text-gray-700 whitespace-pre-wrap">${result.next_steps}</div>
+                    </div>
+                </div>
+
+                <!-- Control Button -->
+                <div class="text-center">
+                    <button onclick="showFeedbackModal()"
+                        class="px-6 py-3 text-white font-semibold rounded-full transition duration-150 shadow-lg"
+                        style="background-color: var(--color-warning); hover:bg-red-700;">
+                        Re-run Assessment (Provide Feedback)
+                    </button>
+                </div>
+
+                <!-- Mandatory Disclaimer Bottom -->
+                <div class="mt-6 p-4 rounded-lg text-center font-semibold border border-gray-300 bg-yellow-50 text-yellow-800 text-sm">
+                    ⚠️ ${result.disclaimer}
+                </div>
+            `;
+            
+            container.innerHTML = formHtml;
+            container.classList.remove('hidden');
+        }
+
+    </script>
+</body>
+</html>
